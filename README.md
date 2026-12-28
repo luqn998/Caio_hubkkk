@@ -1,5 +1,4 @@
---!strict
--- LocalScript: CAIO_HUB (Full English, saved floating icon position across open/close cycles, 2.4s TP loading, double white flash)
+-- LocalScript: CAIO_HUB (No strict, no require, full English, 2.4s TP loading, extra flash & panel return)
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -9,7 +8,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
+local playerGui = player:WaitForChild("PlayerGui")
 
 -- Main configuration
 local ICON_ASSET_ID = 105546803308902
@@ -27,18 +26,18 @@ local STARTUP_LOADING_DURATION = 35
 local TP_LOADING_DURATION = 2.4
 local GUI_NAME = "CAIO_HUB_GUI"
 
--- Icon motion tuning
+-- Icon and panel motion tuning
 local ICON_BASE_SIZE = 46
 local ICON_IDLE_SWAY_DEG = 14
 local DEFAULT_ICON_OFFSET = Vector2.new(40, 287)
 local DEFAULT_MENU_OFFSET = Vector2.new(74, 176)
 
-local function getArcadeFont(): Enum.Font
+local function getArcadeFont()
 	local ok, font = pcall(function()
-		return (Enum.Font :: any).Arcade
+		return Enum.Font.Arcade
 	end)
 	if ok and typeof(font) == "EnumItem" then
-		return font :: Enum.Font
+		return font
 	end
 	return Enum.Font.Code
 end
@@ -59,7 +58,7 @@ gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = playerGui
 
 -- Safe AudioGroup
-local audioGroup: SoundGroup? = nil
+local audioGroup = nil
 pcall(function()
 	local existingGroup = SoundService:FindFirstChild("CAIO_HUB_Group")
 	if existingGroup and existingGroup:IsA("SoundGroup") then
@@ -73,7 +72,7 @@ pcall(function()
 	end
 end)
 
-local function makeSound(name: string, soundId: string, volume: number): Sound
+local function makeSound(name, soundId, volume)
 	local s = Instance.new("Sound")
 	s.Name = name
 	s.SoundId = soundId
@@ -89,7 +88,7 @@ end
 local saveSound = makeSound("SaveSound", SAVE_SOUND_ID, SAVE_SOUND_VOLUME)
 local tpSound = makeSound("TpSound", TP_SOUND_ID, TP_SOUND_VOLUME)
 
-local function playSynced(sound: Sound, volume: number)
+local function playSynced(sound, volume)
 	pcall(function()
 		sound:Stop()
 		sound.TimePosition = 0
@@ -98,7 +97,7 @@ local function playSynced(sound: Sound, volume: number)
 	end)
 end
 
-local function resolveIconUri(): string
+local function resolveIconUri()
 	local fallback = ("rbxthumb://type=Asset&id=%d&w=150&h=150"):format(ICON_ASSET_ID)
 	local okInfo, info = pcall(function()
 		return MarketplaceService:GetProductInfoAsync(ICON_ASSET_ID)
@@ -109,7 +108,7 @@ local function resolveIconUri(): string
 		end)
 	end
 	if okInfo and type(info) == "table" then
-		local iconImageId = (info :: { IconImageAssetId: number? }).IconImageAssetId
+		local iconImageId = info.IconImageAssetId
 		if type(iconImageId) == "number" and iconImageId > 0 then
 			return ("rbxassetid://%d"):format(iconImageId)
 		end
@@ -117,20 +116,8 @@ local function resolveIconUri(): string
 	return fallback
 end
 
-type DragMotionState = {
-	Tilt: number,
-	Active: boolean,
-	BaseOffset: Vector2,
-}
-
-local function bindDrag(
-	target: GuiObject,
-	scaleObj: UIScale?,
-	onHoldChange: ((boolean) -> ())?,
-	onMoveEnd: ((Vector2) -> ())?,
-	onTap: (() -> ())?
-): DragMotionState
-	local state: DragMotionState = {
+local function bindDrag(target, scaleObj, onHoldChange, onMoveEnd, onTap)
+	local state = {
 		Tilt = 0,
 		Active = false,
 		BaseOffset = Vector2.new(target.Position.X.Offset, target.Position.Y.Offset),
@@ -140,7 +127,7 @@ local function bindDrag(
 	local dragStart = Vector2.zero
 	local startPos = Vector2.zero
 	local lastPos = Vector2.zero
-	local activeInput: InputObject? = nil
+	local activeInput = nil
 
 	target.InputBegan:Connect(function(input)
 		local t = input.UserInputType
@@ -174,7 +161,7 @@ local function bindDrag(
 				moved = true
 			end
 			local cam = workspace.CurrentCamera
-			local viewport = if cam then cam.ViewportSize else Vector2.new(1280, 720)
+			local viewport = cam and cam.ViewportSize or Vector2.new(1280, 720)
 			local size = target.AbsoluteSize
 			local nextX = math.clamp(startPos.X + delta.X, 0, math.max(0, viewport.X - size.X))
 			local nextY = math.clamp(startPos.Y + delta.Y, 0, math.max(0, viewport.Y - size.Y))
@@ -214,20 +201,7 @@ local resolvedIconUri = resolveIconUri()
 -- ==========================================
 -- SHARED RING LOADING BUILDER (STARTUP & TP)
 -- ==========================================
-type RingLoader = {
-	Root: Frame,
-	OuterRing: Frame,
-	OuterStroke: UIStroke,
-	MidRing: Frame,
-	MidStroke: UIStroke,
-	Icon: ImageLabel,
-	BarFill: Frame,
-	PctLabel: TextLabel,
-	TimerLabel: TextLabel,
-	MessageLabel: TextLabel?,
-}
-
-local function createRingLoader(name: string, zIndexBase: number, backgroundTransparency: number, messageText: string?): RingLoader
+local function createRingLoader(name, zIndexBase, backgroundTransparency, messageText)
 	local root = Instance.new("Frame")
 	root.Name = name
 	root.Size = UDim2.fromScale(1, 1)
@@ -324,7 +298,7 @@ local function createRingLoader(name: string, zIndexBase: number, backgroundTran
 	timerLabel.ZIndex = zIndexBase + 3
 	timerLabel.Parent = root
 
-	local messageLabel: TextLabel? = nil
+	local messageLabel = nil
 	if messageText then
 		local lbl = Instance.new("TextLabel")
 		lbl.Size = UDim2.new(1, 0, 0, 26)
@@ -353,7 +327,7 @@ local function createRingLoader(name: string, zIndexBase: number, backgroundTran
 	}
 end
 
-local function updateRingLoaderMotion(loader: RingLoader, dt: number, now: number)
+local function updateRingLoaderMotion(loader, dt, now)
 	if not loader.Root.Visible then
 		return
 	end
@@ -388,7 +362,7 @@ local tpLoader = createRingLoader("TpSavedLoadingScreen", 150, 0, "Teleporting y
 tpLoader.TimerLabel.Text = "2.4s"
 
 -- ==========================================
--- DOUBLE WHITE FLASH OVERLAY (POST-TP)
+-- EXTRA FLASH + SHOCKWAVE OVERLAY (POST-TP)
 -- ==========================================
 local whiteFlash = Instance.new("Frame")
 whiteFlash.Name = "TpWhiteFlash"
@@ -404,7 +378,7 @@ whiteFlash.Parent = gui
 local flashPulse = Instance.new("Frame")
 flashPulse.Name = "TpFlashPulse"
 flashPulse.AnchorPoint = Vector2.new(0.5, 0.5)
-flashPulse.Size = UDim2.fromScale(0.35, 0.35)
+flashPulse.Size = UDim2.fromScale(0.2, 0.2)
 flashPulse.Position = UDim2.fromScale(0.5, 0.5)
 flashPulse.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 flashPulse.BackgroundTransparency = 1
@@ -413,6 +387,21 @@ flashPulse.Visible = false
 flashPulse.ZIndex = 201
 flashPulse.Parent = gui
 Instance.new("UICorner", flashPulse).CornerRadius = UDim.new(1, 0)
+
+local flashRing = Instance.new("Frame")
+flashRing.Name = "TpFlashRing"
+flashRing.AnchorPoint = Vector2.new(0.5, 0.5)
+flashRing.Size = UDim2.fromScale(0.18, 0.18)
+flashRing.Position = UDim2.fromScale(0.5, 0.5)
+flashRing.BackgroundTransparency = 1
+flashRing.Visible = false
+flashRing.ZIndex = 202
+flashRing.Parent = gui
+Instance.new("UICorner", flashRing).CornerRadius = UDim.new(1, 0)
+local flashRingStroke = Instance.new("UIStroke", flashRing)
+flashRingStroke.Color = Color3.fromRGB(255, 255, 255)
+flashRingStroke.Thickness = 6
+flashRingStroke.Transparency = 0
 
 -- ==========================================
 -- FLOATING ICON + COMPACT HUB (SAVED POSITIONS)
@@ -477,10 +466,6 @@ local mainScale = Instance.new("UIScale")
 mainScale.Scale = 1
 mainScale.Parent = main
 
-local mainDrag = bindDrag(main, nil, nil, function(finalOffset: Vector2)
-	savedMenuOffset = finalOffset
-end, nil)
-
 local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -12, 0, 24)
 title.Position = UDim2.fromOffset(6, 4)
@@ -521,14 +506,9 @@ local hoverBg = Color3.fromRGB(34, 34, 41)
 local activeBg = Color3.fromRGB(48, 48, 58)
 local baseFg = Color3.fromRGB(238, 238, 244)
 
-type MinimalButton = {
-	Button: TextButton,
-	BaseY: number,
-	Phase: number,
-}
-local minimalButtons: { MinimalButton } = {}
+local minimalButtons = {}
 
-local function makeButton(name: string, label: string, y: number, phase: number): (TextButton, MinimalButton)
+local function makeButton(name, label, y, phase)
 	local btn = Instance.new("TextButton")
 	btn.Name = name
 	btn.Size = UDim2.new(1, -12, 0, 32)
@@ -547,15 +527,10 @@ local function makeButton(name: string, label: string, y: number, phase: number)
 	stroke.Color = Color3.fromRGB(78, 78, 94)
 	stroke.Thickness = 1
 
-	local entry: MinimalButton = {
-		Button = btn,
-		BaseY = y,
-		Phase = phase,
-	}
-	table.insert(minimalButtons, entry)
+	table.insert(minimalButtons, { Button = btn, BaseY = y, Phase = phase })
 
-	local activeTween: Tween? = nil
-	local function playBg(targetBg: Color3)
+	local activeTween = nil
+	local function playBg(targetBg)
 		if activeTween then
 			activeTween:Cancel()
 		end
@@ -574,10 +549,10 @@ local function makeButton(name: string, label: string, y: number, phase: number)
 	end
 	btn.MouseButton1Up:Connect(resetStyle)
 	btn.MouseLeave:Connect(resetStyle)
-	return btn, entry
+	return btn
 end
 
-local savedCFrame: CFrame? = nil
+local savedCFrame = nil
 local lockUntil = 0
 local statusToken = 0
 local iconHopUntil = 0
@@ -586,7 +561,7 @@ local pulseToken = 0
 local tpLoadingToken = 0
 local flashToken = 0
 
-local function getRoot(): BasePart?
+local function getRoot()
 	local char = player.Character
 	if not char then
 		return nil
@@ -596,13 +571,12 @@ local function getRoot(): BasePart?
 		return nil
 	end
 	local root = char:FindFirstChild("HumanoidRootPart")
-	return if root and root:IsA("BasePart") then root else nil
+	return (root and root:IsA("BasePart")) and root or nil
 end
 
-local function teleportCharacter(targetCFrame: CFrame): boolean
+local function teleportCharacter(targetCFrame)
 	local char = player.Character
-	local root = getRoot()
-	if not char or not root then
+	if not char or not getRoot() then
 		return false
 	end
 	return pcall(function()
@@ -610,7 +584,7 @@ local function teleportCharacter(targetCFrame: CFrame): boolean
 	end)
 end
 
-local function showStatus(text: string, duration: number)
+local function showStatus(text, duration)
 	statusToken += 1
 	local token = statusToken
 	local previous = coords.Text
@@ -622,7 +596,7 @@ local function showStatus(text: string, duration: number)
 	end)
 end
 
-local function triggerIconHop(duration: number?)
+local function triggerIconHop(duration)
 	iconHopUntil = math.max(iconHopUntil, os.clock() + (duration or 0.34))
 end
 
@@ -634,11 +608,28 @@ local function triggerIconClickPulse()
 	iconPulseStroke.Transparency = 0
 	iconPulseRing.Visible = true
 
-	local grow = TweenService:Create(
-		iconPulseRing,
-		TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Size = UDim2.fromOffset(ICON_BASE_SIZE + 28, ICON_BASE_SIZE + 28) }
+	local grow = TweenService:Create(iconPulseRing, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(ICON_BASE_SIZE + 28, ICON_BASE_SIZE + 28) })
+	local fade = TweenService:Create(iconPulseStroke, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 1 })
+	grow:Play()
+	fade:Play()
+	grow.Completed:Connect(function()
+		if token == pulseToken then
+			iconPulseRing.Visible = false
+		end
+	end)
+end
+
+local function clampOffset(offset, size)
+	local cam = workspace.CurrentCamera
+	local viewport = cam and cam.ViewportSize or Vector2.new(1280, 720)
+	return Vector2.new(
+		math.clamp(offset.X, 0, math.max(0, viewport.X - size.X)),
+		math.clamp(offset.Y, 0, math.max(0, viewport.Y - size.Y))
 	)
-	local fade = TweenService:Create(
-		iconPulseStroke,
-		TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirectio
+end
+
+local mainDrag = nil
+local iconDrag = nil
+
+local function syncSavedIconPosition(applyToGui)
+	local clamped = 
